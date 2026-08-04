@@ -3,8 +3,12 @@
 
 #include <string>
 #include <ostream>
-#include <cinttypes>
-#include <cassert>
+#include <charconv>
+#include <cstdint>
+#include <expected>
+#include <string_view>
+#include <system_error>
+#include <utility>
 
 namespace TinyP {
     class Error
@@ -29,31 +33,32 @@ namespace TinyP {
     };
 
     template <typename T>
-    class Result
+    using Result = std::expected<T, Error>;
+
+    [[nodiscard]] inline Result<double> parseNumber(std::string_view text, std::uint32_t lineNumber = 0, std::uint32_t columnNumber = 0)
     {
-    public:
-        Result() = default;
-        Result(Error err) : err_(std::move(err)) {}
-        Result(T value) : value_(std::move(value)) {}
-
-        inline const Error& err() const { return err_; }
-
-        inline const T& value() const
-        {
-            assert(!err());
-            return value_;
+        // 'std::from_chars' does not accept a leading '+'.
+        auto digits = text;
+        if (digits.starts_with('+') && !digits.substr(1).starts_with('-')) {
+            digits.remove_prefix(1);
         }
 
-        inline T& value()
-        {
-            assert(!err());
-            return value_;
+        double value = 0.0;
+        const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+        if (error == std::errc{} && end == digits.data() + digits.size()) {
+            return value;
         }
 
-    private:
-        Error err_;
-        T value_{};
-    };
+        return std::unexpected(Error("invalid numeric value \"" + std::string(text) + "\"", lineNumber, columnNumber));
+    }
+
+    // Shortest string that parses back (via 'parseNumber') to exactly 'value'.
+    [[nodiscard]] inline std::string formatNumber(double value)
+    {
+        char buf[32];
+        const auto [end, error] = std::to_chars(buf, buf + sizeof(buf), value);
+        return std::string(buf, end);
+    }
 }
 
 inline std::ostream& operator<<(std::ostream& os, const TinyP::Error& err)

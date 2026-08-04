@@ -1,0 +1,1 @@
+fname:*.log AND (chr* P/3 nazareth OR fr[e-i]?dom) AND 10:20

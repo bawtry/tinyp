@@ -24,7 +24,7 @@ namespace TinyP {
     public:
         explicit FilterParser(std::istream& is);
 
-        Result<ExprOpPtr> parse();
+        [[nodiscard]] Result<ExprOpPtr> parse();
 
     private:
         Result<ExprOpPtr> orExpr();

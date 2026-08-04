@@ -2,88 +2,136 @@
 #include "TinyP/FilterParser.h"
 #include "TinyP/FormulaEval.h"
 #include "TinyP/FormulaParser.h"
+#include "TinyP/QueryParser.h"
 #include "TinyP/ExprPrinter.h"
+#include "TinyP/Error.h"
 #include <iostream>
-#include <cstring>
+#include <optional>
+#include <string_view>
+
+namespace {
+    void printNormalized(const TinyP::Expr& expr)
+    {
+        std::cout << "normalized input: ";
+        TinyP::ExprPrinter printer(std::cout);
+        expr.accept(printer);
+        std::cout << "\n";
+    }
+
+    std::optional<TinyP::ExprEval::Vars> parseVars(int argc, char* argv[])
+    {
+        TinyP::ExprEval::Vars vars;
+
+        for (int i = 2; i < argc; ++i) {
+            bool isNumeric = true;
+            std::string tmp = argv[i];
+            if (!tmp.empty() && tmp[0] == '@') {
+                tmp = tmp.substr(1);
+                isNumeric = false;
+            }
+            auto pos = tmp.find_first_of('=');
+            if (pos != std::string::npos) {
+                auto val = tmp.substr(pos + 1);
+                auto name = tmp.substr(0, pos);
+                if (isNumeric) {
+                    auto number = TinyP::parseNumber(val);
+                    if (!number) {
+                        std::cerr << "invalid numeric value for \"" << name << "\": " << number.error().msg() << "\n";
+                        return std::nullopt;
+                    }
+                    vars[std::move(name)] = {TinyP::formatNumber(number.value()), true};
+                } else {
+                    vars[std::move(name)] = {std::move(val), false};
+                }
+            }
+        }
+
+        if (!vars.empty()) {
+            std::cout << "vars:\n";
+            for (const auto& kv : vars) {
+                std::cout << kv.first << "=" << (kv.second.second ? "num(" : "str(") << kv.second.first << ")\n";
+            }
+        }
+
+        return vars;
+    }
+
+    int runFormula(TinyP::ExprEval::Vars vars)
+    {
+        auto formula = TinyP::FormulaParser(std::cin).parse();
+        if (!formula) {
+            std::cerr << "parse error: " << formula.error() << "\n";
+            return 1;
+        }
+
+        printNormalized(*formula.value());
+
+        TinyP::FormulaEval eval(std::move(vars));
+        formula.value()->accept(eval);
+        if (!eval.res()) {
+            std::cerr << "eval error: " << eval.res().error() << "\n";
+            return 1;
+        }
+        std::cout << "eval result: " << *eval.res().value() << "\n";
+        return 0;
+    }
+
+    int runFilter(TinyP::ExprEval::Vars vars)
+    {
+        auto filter = TinyP::FilterParser(std::cin).parse();
+        if (!filter) {
+            std::cerr << "parse error: " << filter.error() << "\n";
+            return 1;
+        }
+
+        printNormalized(*filter.value());
+
+        TinyP::FilterEval eval(std::move(vars));
+        filter.value()->accept(eval);
+        if (!eval.res()) {
+            std::cerr << "eval error: " << eval.res().error() << "\n";
+            return 1;
+        }
+        std::cout << "eval result: " << ((eval.res().value()->data() != "0") ? "true" : "false") << "\n";
+        return 0;
+    }
+
+    // Queries are parsed and normalized only; evaluation needs a search index.
+    int runQuery()
+    {
+        auto query = TinyP::QueryParser(std::cin).parse();
+        if (!query) {
+            std::cerr << "parse error: " << query.error() << "\n";
+            return 1;
+        }
+
+        printNormalized(*query.value());
+        return 0;
+    }
+}
 
 int main(int argc, char* argv[])
 {
     if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " filter|formula var=value @var=value ...\n";
+        std::cerr << "Usage: " << argv[0] << " filter|formula|query var=value @var=value ...\n";
         return 1;
     }
 
-    bool isFilter = false;
+    const std::string_view mode = argv[1];
 
-    if (std::strcmp(argv[1], "filter") == 0) {
-        isFilter = true;
-    } else if (std::strcmp(argv[1], "formula") != 0) {
-        std::cerr << "Specify \"filter\" or \"formula\"\n";
+    if (mode == "query") {
+        return runQuery();
+    }
+
+    if (mode != "filter" && mode != "formula") {
+        std::cerr << "Specify \"filter\", \"formula\" or \"query\"\n";
         return 1;
     }
 
-    TinyP::ExprEval::Vars vars;
-
-    for (int i = 2; i < argc; ++i) {
-        bool isNumeric = true;
-        std::string tmp = argv[i];
-        if (!tmp.empty() && tmp[0] == '@') {
-            tmp = tmp.substr(1);
-            isNumeric = false;
-        }
-        auto pos = tmp.find_first_of('=');
-        if (pos != std::string::npos) {
-            auto val = tmp.substr(pos + 1);
-            vars[tmp.substr(0, pos)] = {(isNumeric ? std::to_string(std::atof(val.c_str())) : val), isNumeric};
-        }
+    auto vars = parseVars(argc, argv);
+    if (!vars) {
+        return 1;
     }
 
-    if (!vars.empty()) {
-        std::cout << "vars:\n";
-        for (const auto& kv : vars) {
-            std::cout << kv.first << "=" << (kv.second.second ? "num(" : "str(") << kv.second.first << ")\n";
-        }
-    }
-
-    if (isFilter) {
-        auto filter = TinyP::FilterParser(std::cin).parse();
-        if (filter.err()) {
-            std::cerr << "parse error: " << filter.err() << "\n";
-            return 1;
-        }
-
-        std::cout << "normalized input: ";
-        TinyP::ExprPrinter printer(std::cout);
-        filter.value()->accept(printer);
-        std::cout << "\n";
-
-        TinyP::FilterEval eval(std::move(vars));
-        filter.value()->accept(eval);
-        if (eval.res().err()) {
-            std::cerr << "eval error: " << eval.res().err() << "\n";
-            return 1;
-        }
-        std::cout << "eval result: " << ((eval.res().value()->data() != "0") ? "true" : "false") << "\n";
-    } else {
-        auto formula = TinyP::FormulaParser(std::cin).parse();
-        if (formula.err()) {
-            std::cerr << "parse error: " << formula.err() << "\n";
-            return 1;
-        }
-
-        std::cout << "normalized input: ";
-        TinyP::ExprPrinter printer(std::cout);
-        formula.value()->accept(printer);
-        std::cout << "\n";
-
-        TinyP::FormulaEval eval(std::move(vars));
-        formula.value()->accept(eval);
-        if (eval.res().err()) {
-            std::cerr << "eval error: " << eval.res().err() << "\n";
-            return 1;
-        }
-        std::cout << "eval result: " << *eval.res().value() << "\n";
-    }
-
-    return 0;
+    return (mode == "filter") ? runFilter(std::move(vars.value())) : runFormula(std::move(vars.value()));
 }

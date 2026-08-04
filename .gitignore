@@ -1,0 +1,39 @@
+# Build outputs
+#
+# CMake builds out-of-source into build/ (binaries land in build/out/).
+# The Makefile writes objects to .make/ and its binaries to out/.
+/build/
+/build-*/
+/.make/
+/out/
+
+# CMake artifacts, should anyone configure in-source by mistake
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+compile_commands.json
+
+# Compiler and linker output
+*.o
+*.d
+*.a
+*.so
+*.dylib
+*.gcda
+*.gcno
+
+# scripts/check_transcripts.py
+__pycache__/
+*.py[cod]
+
+# Editor and OS noise
+.vscode/
+.idea/
+.cache/
+*.swp
+*~
+.DS_Store

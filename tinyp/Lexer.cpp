@@ -1,11 +1,38 @@
 #include "TinyP/Lexer.h"
+#include <iterator>
+#include <utility>
+
+namespace {
+    constexpr bool isSpecial(char ch)
+    {
+        switch (ch) {
+        case '*':
+        case '+':
+        case '-':
+        case '/':
+        case '=':
+        case '(':
+        case ')':
+        case '\"':
+        case '<':
+        case '>':
+        case '&':
+        case '|':
+        case ' ':
+        case '\t':
+        case '\r':
+        case '\n':
+            return true;
+        default:
+            return false;
+        }
+    }
+
+}
 
 namespace TinyP {
-    const std::string Lexer::specialChars_ = "*+-/=()\"<>&| \t\r\n";
-    const std::string Lexer::whiteChars_ = " \t\r\n";
-
     Lexer::Lexer(std::istream& is)
-    : is_(is) {}
+    : buffer_(std::istreambuf_iterator<char>(is), std::istreambuf_iterator<char>()) {}
 
     Result<Token> Lexer::getNextToken()
     {
@@ -13,7 +40,7 @@ namespace TinyP {
 
         char ch = getChar();
 
-        if (is_.eof()) {
+        if (eof_) {
             return Token(Token::Eos, "", lineNumber_, columnNumber_);
         }
 
@@ -30,47 +57,8 @@ namespace TinyP {
         case '(': token = Token(Token::LeftBr, ch, lineNumber_, columnNumber_); break;
         case ')': token = Token(Token::RightBr, ch, lineNumber_, columnNumber_); break;
         case '\"': token = getLiteral(); break;
-        case '<': {
-            char ch2 = is_.get();
-            if (is_.eof()) {
-                is_.clear();
-                token = Token(Token::Op, ch, lineNumber_, columnNumber_);
-            } else {
-                switch (ch2) {
-                case '>':
-                case '=':
-                    token = Token(Token::Op, ch, ch2, lineNumber_, columnNumber_);
-                    ++columnNumber_;
-                    ++prevColumnNumber_;
-                    break;
-                default:
-                    is_.putback(ch2);
-                    token = Token(Token::Op, ch, lineNumber_, columnNumber_);
-                    break;
-                }
-            }
-            break;
-        }
-        case '>': {
-            char ch2 = is_.get();
-            if (is_.eof()) {
-                is_.clear();
-                token = Token(Token::Op, ch, lineNumber_, columnNumber_);
-            } else {
-                switch (ch2) {
-                case '=':
-                    token = Token(Token::Op, ch, ch2, lineNumber_, columnNumber_);
-                    ++columnNumber_;
-                    ++prevColumnNumber_;
-                    break;
-                default:
-                    is_.putback(ch2);
-                    token = Token(Token::Op, ch, lineNumber_, columnNumber_);
-                    break;
-                }
-            }
-            break;
-        }
+        case '<':
+        case '>': token = getRelationOp(ch); break;
         case '0':
         case '1':
         case '2':
@@ -89,9 +77,45 @@ namespace TinyP {
             putChar(ch);
             token = getId();
             break;
-        };
+        }
 
         return token;
+    }
+
+    Lexer::Run Lexer::getRun(bool (*isEnd)(char))
+    {
+        const auto startPos = pos_;
+
+        // 'getChar' reports the position of the character it consumed, so read the
+        // first character before recording where the run starts.
+        char ch = getChar();
+        const auto lineNumber = lineNumber_;
+        const auto columnNumber = columnNumber_;
+
+        while (!eof_) {
+            if (isEnd(ch)) {
+                putChar(ch);
+                break;
+            }
+            ch = getChar();
+        }
+
+        return {buffer_.substr(startPos, pos_ - startPos), lineNumber, columnNumber};
+    }
+
+    Token Lexer::getRelationOp(char ch)
+    {
+        const auto lineNumber = lineNumber_;
+        const auto columnNumber = columnNumber_;
+
+        char ch2 = getChar();
+        if (!eof_) {
+            if ((ch2 == '=') || ((ch == '<') && (ch2 == '>'))) {
+                return Token(Token::Op, ch, ch2, lineNumber, columnNumber);
+            }
+            putChar(ch2);
+        }
+        return Token(Token::Op, ch, lineNumber, columnNumber);
     }
 
     Result<Token> Lexer::getLiteral()
@@ -106,7 +130,7 @@ namespace TinyP {
         while (true) {
             char ch = getChar();
 
-            if (is_.eof()) {
+            if (eof_) {
                 break;
             }
 
@@ -115,6 +139,7 @@ namespace TinyP {
                 if (!wasEscape) {
                     return Token(Token::Literal, std::move(ret), lineNumber, columnNumber);
                 }
+                [[fallthrough]];
             case '\\':
                 if (wasEscape) {
                     ret.append(1, ch);
@@ -130,25 +155,23 @@ namespace TinyP {
             }
         }
 
-        return Error("'\"' expected", lineNumber_, columnNumber_);
+        return std::unexpected(Error("'\"' expected", lineNumber_, columnNumber_));
     }
 
     Result<Token> Lexer::getNumber()
     {
-        std::string ret;
         bool seenPoint = false;
 
-        auto lineNumber = lineNumber_;
-        auto columnNumber = columnNumber_;
+        const auto startPos = pos_;
 
-        while (true) {
-            char ch = getChar();
+        // As in 'getRun': the token starts at the first character consumed, not at
+        // the one before it.
+        char ch = getChar();
+        const auto lineNumber = lineNumber_;
+        const auto columnNumber = columnNumber_;
 
-            if (is_.eof()) {
-                break;
-            }
-
-            if (specialChars_.find(ch) != std::string::npos) {
+        while (!eof_) {
+            if (isSpecial(ch)) {
                 putChar(ch);
                 break;
             }
@@ -166,46 +189,27 @@ namespace TinyP {
             case '9': break;
             case '.':
                 if (seenPoint) {
-                    return Error("bad numeric constant", lineNumber_, columnNumber_);
+                    return std::unexpected(Error("bad numeric constant", lineNumber_, columnNumber_));
                 }
                 seenPoint = true;
                 break;
-            default: return Error("bad numeric constant", lineNumber_, columnNumber_);
+            default: return std::unexpected(Error("bad numeric constant", lineNumber_, columnNumber_));
             }
 
-            ret.append(1, ch);
+            ch = getChar();
         }
 
-        if (seenPoint && (ret.size() < 2)) {
-            return Error("bad numeric constant", lineNumber_, columnNumber_);
+        if (seenPoint && ((pos_ - startPos) < 2)) {
+            return std::unexpected(Error("bad numeric constant", lineNumber_, columnNumber_));
         } else {
-            return Token(Token::Number, std::move(ret), lineNumber, columnNumber);
+            return Token(Token::Number, buffer_.substr(startPos, pos_ - startPos), lineNumber, columnNumber);
         }
     }
 
     Result<Token> Lexer::getId()
     {
-        std::string ret;
-
-        auto lineNumber = lineNumber_;
-        auto columnNumber = columnNumber_;
-
-        while (true) {
-            char ch = getChar();
-
-            if (is_.eof()) {
-                break;
-            }
-
-            if (specialChars_.find(ch) != std::string::npos) {
-                putChar(ch);
-                break;
-            }
-
-            ret.append(1, ch);
-        }
-
-        return Token(Token::Id, std::move(ret), lineNumber, columnNumber);
+        auto run = getRun(isSpecial);
+        return Token(Token::Id, std::move(run.text), run.lineNumber, run.columnNumber);
     }
 
     void Lexer::skipWhite()
@@ -213,11 +217,11 @@ namespace TinyP {
         while (true) {
             char ch = getChar();
 
-            if (is_.eof()) {
+            if (eof_) {
                 break;
             }
 
-            if (whiteChars_.find(ch) == std::string::npos) {
+            if (!isWhite(ch)) {
                 putChar(ch);
                 return;
             }
@@ -226,18 +230,19 @@ namespace TinyP {
 
     char Lexer::getChar()
     {
-        if (is_.eof()) {
+        if (pos_ >= buffer_.size()) {
+            if (!eof_) {
+                // Match stream semantics: the first read past the end still advances the column,
+                // so Eos tokens point one past the last character.
+                ++columnNumber_;
+            }
+            eof_ = true;
             return '\0';
         }
 
-        char ch = is_.get();
+        char ch = buffer_[pos_++];
 
         prevColumnNumber_ = columnNumber_;
-
-        if (is_.eof()) {
-            ++columnNumber_;
-            return '\0';
-        }
 
         switch (ch) {
         case '\r': break;
@@ -261,7 +266,7 @@ namespace TinyP {
             break;
         default: --columnNumber_;
         }
-        is_.putback(ch);
+        --pos_;
     }
 }
 

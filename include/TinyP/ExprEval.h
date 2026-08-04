@@ -16,8 +16,9 @@ namespace TinyP {
 
         inline const Result<ExprConstPtr>& res() const { return res_; }
 
-        void visitExprConst(const ExprConstPtr& f) override;
-        void visitExprVar(const ExprVarPtr& f) override;
+        void visitExprConst(const ExprConst& f) override;
+        void visitExprVar(const ExprVar& f) override;
+        void visitExprNot(const ExprNot& f) override;
 
     protected:
         Result<ExprConstPtr> res_;

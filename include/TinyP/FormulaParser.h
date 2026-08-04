@@ -22,7 +22,7 @@ namespace TinyP {
     public:
         explicit FormulaParser(std::istream& is);
 
-        Result<ExprPtr> parse();
+        [[nodiscard]] Result<ExprPtr> parse();
 
     private:
         Result<ExprPtr> plusMinusExpr();

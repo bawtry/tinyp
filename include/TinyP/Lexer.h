@@ -2,12 +2,15 @@
 #define _TINYP_LEXER_H_
 
 #include "TinyP/Error.h"
-#include <iostream>
+#include <cstddef>
+#include <cstdint>
+#include <istream>
+#include <string>
 
 namespace TinyP {
     struct Token
     {
-        enum Type
+        enum class Type
         {
             Id = 0,
             Number,
@@ -17,6 +20,8 @@ namespace TinyP {
             RightBr,
             Eos
         };
+
+        using enum Type;
 
         Token() = default;
         Token(Type type, std::string value, std::uint32_t lineNumber = 0, std::uint32_t columnNumber = 0)
@@ -29,7 +34,7 @@ namespace TinyP {
             value[1] = v1;
         }
 
-        Type type = Eos;
+        Type type = Type::Eos;
         std::string value;
         std::uint32_t lineNumber = 0;
         std::uint32_t columnNumber = 0;
@@ -39,23 +44,46 @@ namespace TinyP {
     {
     public:
         explicit Lexer(std::istream& is);
+        virtual ~Lexer() = default;
 
-        Result<Token> getNextToken();
+        [[nodiscard]] virtual Result<Token> getNextToken();
 
-    private:
-        static const std::string specialChars_;
-        static const std::string whiteChars_;
+    protected:
+        // One scanned run of characters plus the position of its first character.
+        struct Run
+        {
+            std::string text;
+            std::uint32_t lineNumber = 0;
+            std::uint32_t columnNumber = 0;
+        };
+
+        static constexpr bool isWhite(char ch)
+        {
+            return (ch == ' ') || (ch == '\t') || (ch == '\r') || (ch == '\n');
+        }
 
         Result<Token> getLiteral();
-        Result<Token> getNumber();
-        Result<Token> getId();
+        Token getRelationOp(char ch);
+
+        // Consumes characters until 'isEnd' or end of input.
+        Run getRun(bool (*isEnd)(char));
 
         void skipWhite();
 
         char getChar();
         void putChar(char ch);
 
-        std::istream& is_;
+        inline bool eof() const { return eof_; }
+        inline std::uint32_t lineNumber() const { return lineNumber_; }
+        inline std::uint32_t columnNumber() const { return columnNumber_; }
+
+    private:
+        Result<Token> getNumber();
+        Result<Token> getId();
+
+        std::string buffer_;
+        std::size_t pos_ = 0;
+        bool eof_ = false;
         std::uint32_t lineNumber_ = 1;
         std::uint32_t columnNumber_ = 0;
         std::uint32_t prevColumnNumber_ = 0;

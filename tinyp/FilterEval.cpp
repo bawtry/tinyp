@@ -1,79 +1,56 @@
 #include "TinyP/FilterEval.h"
+#include "TinyP/Error.h"
+#include <compare>
 
 namespace TinyP {
     FilterEval::FilterEval(Vars vars)
     : ExprEval(std::move(vars)) {}
 
-    void FilterEval::visitExprOp(const ExprOpPtr& f)
+    void FilterEval::visitExprOp(const ExprOp& f)
     {
-        f->lhs()->accept(*this);
-        if (res_.err()) {
+        f.lhs()->accept(*this);
+        if (!res_) {
             return;
         }
-        auto lhs = res_.value();
-        f->rhs()->accept(*this);
-        if (res_.err()) {
+        const auto lhs = std::move(res_.value());
+
+        f.rhs()->accept(*this);
+        if (!res_) {
+            return;
+        }
+        const auto rhs = std::move(res_.value());
+
+        const auto& op = f.op();
+        bool result = false;
+
+        if (op == "=" || op == "<" || op == ">" || op == "<=" || op == ">=" || op == "<>") {
+            // Mixed-type operands are unordered, like NaN: only "<>" holds.
+            const std::partial_ordering cmp =
+                (lhs->isNumeric() != rhs->isNumeric()) ? std::partial_ordering::unordered
+                : lhs->isNumeric()                     ? (lhs->number() <=> rhs->number())
+                                                       : std::partial_ordering(lhs->data() <=> rhs->data());
+            if (op == "=") {
+                result = cmp == 0;
+            } else if (op == "<") {
+                result = cmp < 0;
+            } else if (op == ">") {
+                result = cmp > 0;
+            } else if (op == "<=") {
+                result = cmp <= 0;
+            } else if (op == ">=") {
+                result = cmp >= 0;
+            } else {
+                result = cmp != 0;
+            }
+        } else if (op == "&") {
+            result = lhs->data() != "0" && rhs->data() != "0";
+        } else if (op == "|") {
+            result = lhs->data() != "0" || rhs->data() != "0";
+        } else {
+            res_ = std::unexpected(Error("operator \"" + op + "\" not supported", f.lineNumber(), f.columnNumber()));
             return;
         }
 
-        bool resVal = false;
-        auto rhs = res_.value();
-        if (f->op() == "=") {
-            if (lhs->isNumeric() ^ rhs->isNumeric()) {
-                resVal = false;
-            } else if (lhs->isNumeric()) {
-                resVal = std::atof(lhs->data().c_str()) == std::atof(rhs->data().c_str());
-            } else {
-                resVal = lhs->data() == rhs->data();
-            }
-        } else if (f->op() == "<") {
-            if (lhs->isNumeric() ^ rhs->isNumeric()) {
-                resVal = false;
-            } else if (lhs->isNumeric()) {
-                resVal = std::atof(lhs->data().c_str()) < std::atof(rhs->data().c_str());
-            } else {
-                resVal = lhs->data() < rhs->data();
-            }
-        } else if (f->op() == ">") {
-            if (lhs->isNumeric() ^ rhs->isNumeric()) {
-                resVal = false;
-            } else if (lhs->isNumeric()) {
-                resVal = std::atof(lhs->data().c_str()) > std::atof(rhs->data().c_str());
-            } else {
-                resVal = lhs->data() > rhs->data();
-            }
-        } else if (f->op() == "<=") {
-            if (lhs->isNumeric() ^ rhs->isNumeric()) {
-                resVal = false;
-            } else if (lhs->isNumeric()) {
-                resVal = std::atof(lhs->data().c_str()) <= std::atof(rhs->data().c_str());
-            } else {
-                resVal = lhs->data() <= rhs->data();
-            }
-        } else if (f->op() == ">=") {
-            if (lhs->isNumeric() ^ rhs->isNumeric()) {
-                resVal = false;
-            } else if (lhs->isNumeric()) {
-                resVal = std::atof(lhs->data().c_str()) >= std::atof(rhs->data().c_str());
-            } else {
-                resVal = lhs->data() >= rhs->data();
-            }
-        } else if (f->op() == "<>") {
-            if (lhs->isNumeric() ^ rhs->isNumeric()) {
-                resVal = true;
-            } else if (lhs->isNumeric()) {
-                resVal = std::atof(lhs->data().c_str()) != std::atof(rhs->data().c_str());
-            } else {
-                resVal = lhs->data() != rhs->data();
-            }
-        } else if (f->op() == "&") {
-            resVal = (lhs->data() != "0") && (rhs->data() != "0");
-        } else if (f->op() == "|") {
-            resVal = (lhs->data() != "0") || (rhs->data() != "0");
-        } else {
-            res_ = Error("operator \"" + f->op() + "\" not supported", f->lineNumber(), f->columnNumber());
-            return;
-        }
-        res_ = std::make_shared<ExprConst>((resVal ? "1" : "0"), true, f->lineNumber(), f->columnNumber());
+        res_ = std::make_unique<ExprConst>(result ? "1" : "0", result ? 1.0 : 0.0, f.lineNumber(), f.columnNumber());
     }
 }

@@ -7,16 +7,16 @@ namespace TinyP {
     Result<ExprPtr> FormulaParser::parse()
     {
         if (auto err = init()) {
-            return err;
+            return std::unexpected(std::move(err));
         }
 
         auto res = plusMinusExpr();
-        if (res.err()) {
-            return res.err();
+        if (!res) {
+            return std::unexpected(std::move(res.error()));
         }
 
         if (auto err = match(Token::Eos)) {
-            return err;
+            return std::unexpected(std::move(err));
         }
 
         return res;
@@ -25,21 +25,20 @@ namespace TinyP {
     Result<ExprPtr> FormulaParser::plusMinusExpr()
     {
         auto lhs = multDivExpr();
-        if (lhs.err()) {
-            return lhs.err();
+        if (!lhs) {
+            return std::unexpected(std::move(lhs.error()));
         }
 
         while ((lookahead().type == Token::Op) && ((lookahead().value == "+") || (lookahead().value == "-"))) {
-            auto op = lookahead().value;
-            if (auto err = match(lookahead().type)) {
-                return err;
+            auto op = consume(Token::Op);
+            if (!op) {
+                return std::unexpected(std::move(op.error()));
             }
             auto rhs = multDivExpr();
-            if (rhs.err()) {
-                return rhs.err();
+            if (!rhs) {
+                return std::unexpected(std::move(rhs.error()));
             }
-            ExprPtr res = std::make_shared<ExprOp>(lhs.value(), op, rhs.value());
-            lhs = res;
+            lhs = std::make_unique<ExprOp>(std::move(lhs.value()), std::move(op.value().value), std::move(rhs.value()));
         }
 
         return lhs;
@@ -48,21 +47,20 @@ namespace TinyP {
     Result<ExprPtr> FormulaParser::multDivExpr()
     {
         auto lhs = signedExpr();
-        if (lhs.err()) {
-            return lhs.err();
+        if (!lhs) {
+            return std::unexpected(std::move(lhs.error()));
         }
 
         while ((lookahead().type == Token::Op) && ((lookahead().value == "*") || (lookahead().value == "/"))) {
-            auto op = lookahead().value;
-            if (auto err = match(lookahead().type)) {
-                return err;
+            auto op = consume(Token::Op);
+            if (!op) {
+                return std::unexpected(std::move(op.error()));
             }
             auto rhs = signedExpr();
-            if (rhs.err()) {
-                return rhs.err();
+            if (!rhs) {
+                return std::unexpected(std::move(rhs.error()));
             }
-            ExprPtr res = std::make_shared<ExprOp>(lhs.value(), op, rhs.value());
-            lhs = res;
+            lhs = std::make_unique<ExprOp>(std::move(lhs.value()), std::move(op.value().value), std::move(rhs.value()));
         }
 
         return lhs;
@@ -71,17 +69,16 @@ namespace TinyP {
     Result<ExprPtr> FormulaParser::signedExpr()
     {
         if ((lookahead().type == Token::Op) && ((lookahead().value == "+") || (lookahead().value == "-"))) {
-            auto tmp = lookahead();
-            if (auto err = match(lookahead().type)) {
-                return err;
+            auto op = consume(Token::Op);
+            if (!op) {
+                return std::unexpected(std::move(op.error()));
             }
             auto rhs = expr();
-            if (rhs.err()) {
-                return rhs.err();
+            if (!rhs) {
+                return std::unexpected(std::move(rhs.error()));
             }
-            ExprPtr res = std::make_shared<ExprConst>("0", true, tmp.lineNumber, tmp.columnNumber);
-            res = std::make_shared<ExprOp>(res, tmp.value, rhs.value());
-            return res;
+            ExprPtr zero = std::make_unique<ExprConst>("0", 0.0, op.value().lineNumber, op.value().columnNumber);
+            return std::make_unique<ExprOp>(std::move(zero), std::move(op.value().value), std::move(rhs.value()));
         } else {
             return expr();
         }
@@ -91,16 +88,16 @@ namespace TinyP {
     {
         if (lookahead().type == Token::LeftBr) {
             if (auto err = match(lookahead().type)) {
-                return err;
+                return std::unexpected(std::move(err));
             }
 
             auto ret = plusMinusExpr();
-            if (ret.err()) {
-                return ret.err();
+            if (!ret) {
+                return std::unexpected(std::move(ret.error()));
             }
 
             if (auto err = match(Token::RightBr)) {
-                return err;
+                return std::unexpected(std::move(err));
             }
 
             return ret;
@@ -113,17 +110,17 @@ namespace TinyP {
     {
         ExprPtr ret;
         if (lookahead().type == Token::Id) {
-            auto tmp = lookahead();
-            if (auto err = match(lookahead().type)) {
-                return err;
+            auto tmp = consume(Token::Id);
+            if (!tmp) {
+                return std::unexpected(std::move(tmp.error()));
             }
-            ret = std::make_shared<ExprVar>(tmp.value, tmp.lineNumber, tmp.columnNumber);
+            ret = std::make_unique<ExprVar>(std::move(tmp.value().value), tmp.value().lineNumber, tmp.value().columnNumber);
         } else {
             auto tmp = constExpr();
-            if (tmp.err()) {
-                return tmp.err();
+            if (!tmp) {
+                return std::unexpected(std::move(tmp.error()));
             }
-            ret = tmp.value();
+            ret = std::move(tmp.value());
         }
         return ret;
     }
@@ -131,17 +128,21 @@ namespace TinyP {
     Result<ExprConstPtr> FormulaParser::constExpr()
     {
         if (lookahead().type == Token::Literal) {
-            auto tmp = lookahead();
-            if (auto err = match(lookahead().type)) {
-                return err;
+            auto tmp = consume(Token::Literal);
+            if (!tmp) {
+                return std::unexpected(std::move(tmp.error()));
             }
-            return std::make_shared<ExprConst>(tmp.value, false, tmp.lineNumber, tmp.columnNumber);
+            return std::make_unique<ExprConst>(ExprConst::String, std::move(tmp.value().value), tmp.value().lineNumber, tmp.value().columnNumber);
         } else {
-            auto tmp = lookahead();
-            if (auto err = match(Token::Number)) {
-                return err;
+            auto tmp = consume(Token::Number);
+            if (!tmp) {
+                return std::unexpected(std::move(tmp.error()));
             }
-            return std::make_shared<ExprConst>(tmp.value, true, tmp.lineNumber, tmp.columnNumber);
+            auto number = parseNumber(tmp.value().value, tmp.value().lineNumber, tmp.value().columnNumber);
+            if (!number) {
+                return std::unexpected(std::move(number.error()));
+            }
+            return std::make_unique<ExprConst>(std::move(tmp.value().value), number.value(), tmp.value().lineNumber, tmp.value().columnNumber);
         }
     }
 }

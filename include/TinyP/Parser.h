@@ -2,7 +2,9 @@
 #define _TINYP_PARSER_H_
 
 #include "TinyP/Lexer.h"
-#include <vector>
+#include <initializer_list>
+#include <memory>
+#include <string_view>
 
 namespace TinyP {
     class Parser
@@ -11,14 +13,23 @@ namespace TinyP {
         explicit Parser(std::istream& is);
 
     protected:
+        // For grammars whose token rules differ from the default 'Lexer'.
+        explicit Parser(std::unique_ptr<Lexer> lexer);
+
         Error init();
 
-        Error match(Token::Type type, const std::vector<std::string>& values = {});
+        Error match(Token::Type type, std::initializer_list<std::string_view> values = {});
+
+        // Like 'match', but returns the matched token, moved out of the lookahead.
+        [[nodiscard]] Result<Token> consume(Token::Type type, std::initializer_list<std::string_view> values = {});
+
+        // "expected <what> instead of <lookahead>", at the lookahead position.
+        [[nodiscard]] Error expectedError(std::string_view what) const;
 
         inline const Token& lookahead() const { return lookahead_; }
 
     private:
-        Lexer lexer_;
+        std::unique_ptr<Lexer> lexer_;
         Token lookahead_;
     };
 }

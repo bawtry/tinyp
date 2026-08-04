@@ -9,7 +9,7 @@ namespace TinyP {
     public:
         explicit FilterEval(Vars vars);
 
-        void visitExprOp(const ExprOpPtr& f) override;
+        void visitExprOp(const ExprOp& f) override;
     };
 }
 

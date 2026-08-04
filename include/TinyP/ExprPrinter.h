@@ -10,9 +10,10 @@ namespace TinyP {
     public:
         explicit ExprPrinter(std::ostream& os);
 
-        void visitExprOp(const ExprOpPtr& f) override;
-        void visitExprConst(const ExprConstPtr& f) override;
-        void visitExprVar(const ExprVarPtr& f) override;
+        void visitExprOp(const ExprOp& f) override;
+        void visitExprConst(const ExprConst& f) override;
+        void visitExprVar(const ExprVar& f) override;
+        void visitExprNot(const ExprNot& f) override;
 
     private:
         std::ostream& os_;
