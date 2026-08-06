@@ -25,12 +25,14 @@ namespace TinyP {
         [[nodiscard]] Result<ExprPtr> parse();
 
     private:
-        Result<ExprPtr> plusMinusExpr();
-        Result<ExprPtr> multDivExpr();
-        Result<ExprPtr> signedExpr();
-        Result<ExprPtr> expr();
-        Result<ExprPtr> valueExpr();
-        Result<ExprConstPtr> constExpr();
+        // Every production carries both the subtree and its error in the return
+        // value, so discarding one silently loses both.
+        [[nodiscard]] Result<ExprPtr> plusMinusExpr();
+        [[nodiscard]] Result<ExprPtr> multDivExpr();
+        [[nodiscard]] Result<ExprPtr> signedExpr();
+        [[nodiscard]] Result<ExprPtr> expr();
+        [[nodiscard]] Result<ExprPtr> valueExpr();
+        [[nodiscard]] Result<ExprConstPtr> constExpr();
     };
 }
 

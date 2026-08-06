@@ -4,7 +4,9 @@
 #include "TinyP/ExprVisitor.h"
 #include "TinyP/Expr.h"
 #include "TinyP/Error.h"
+#include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace TinyP {
     class ExprEval : public ExprVisitor

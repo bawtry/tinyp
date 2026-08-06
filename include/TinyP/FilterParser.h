@@ -27,13 +27,14 @@ namespace TinyP {
         [[nodiscard]] Result<ExprOpPtr> parse();
 
     private:
-        Result<ExprOpPtr> orExpr();
-        Result<ExprOpPtr> andExpr();
-        Result<ExprOpPtr> expr();
-        Result<ExprOpPtr> basicExpr();
-        Result<ExprPtr> valueExpr();
-        Result<ExprConstPtr> constExpr();
-        Result<ExprConstPtr> numericExpr();
+        // See FormulaParser.h - discarding a production loses its error too.
+        [[nodiscard]] Result<ExprOpPtr> orExpr();
+        [[nodiscard]] Result<ExprOpPtr> andExpr();
+        [[nodiscard]] Result<ExprOpPtr> expr();
+        [[nodiscard]] Result<ExprOpPtr> basicExpr();
+        [[nodiscard]] Result<ExprPtr> valueExpr();
+        [[nodiscard]] Result<ExprConstPtr> constExpr();
+        [[nodiscard]] Result<ExprConstPtr> numericExpr();
     };
 }
 

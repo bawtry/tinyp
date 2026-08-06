@@ -26,25 +26,37 @@ namespace {
             bool isNumeric = true;
             std::string tmp = argv[i];
             if (!tmp.empty() && tmp[0] == '@') {
-                tmp = tmp.substr(1);
+                tmp.erase(0, 1);
                 isNumeric = false;
             }
+
+            // Rejected rather than skipped: silently dropping these made a typo'd
+            // argument indistinguishable from one that was never passed, and the
+            // failure surfaced later as an unrelated "variable not defined".
             auto pos = tmp.find_first_of('=');
-            if (pos != std::string::npos) {
-                auto val = tmp.substr(pos + 1);
-                auto name = tmp.substr(0, pos);
-                if (isNumeric) {
-                    auto number = TinyP::parseNumber(val);
-                    if (!number) {
-                        std::cerr << "invalid numeric value for \"" << name << "\": " << number.error().msg() << "\n";
-                        return std::nullopt;
-                    }
-                    // 'text' stays the normalized spelling rather than the raw
-                    // argument, so "v=1.50" still reports num(1.5) as before.
-                    vars[std::move(name)] = {TinyP::formatNumber(number.value()), number.value(), true};
-                } else {
-                    vars[std::move(name)] = {std::move(val), 0.0, false};
+            if (pos == std::string::npos) {
+                std::cerr << "expected \"name=value\" or \"@name=value\", got \"" << argv[i] << "\"\n";
+                return std::nullopt;
+            }
+
+            auto name = tmp.substr(0, pos);
+            if (name.empty()) {
+                std::cerr << "variable name is empty in \"" << argv[i] << "\"\n";
+                return std::nullopt;
+            }
+
+            auto val = tmp.substr(pos + 1);
+            if (isNumeric) {
+                auto number = TinyP::parseNumber(val);
+                if (!number) {
+                    std::cerr << "invalid numeric value for \"" << name << "\": " << number.error().msg() << "\n";
+                    return std::nullopt;
                 }
+                // 'text' stays the normalized spelling rather than the raw
+                // argument, so "v=1.50" still reports num(1.5) as before.
+                vars.insert_or_assign(std::move(name), TinyP::ExprEval::Var{TinyP::formatNumber(*number), *number, true});
+            } else {
+                vars.insert_or_assign(std::move(name), TinyP::ExprEval::Var{std::move(val), 0.0, false});
             }
         }
 
@@ -94,7 +106,10 @@ namespace {
             std::cerr << "eval error: " << eval.res().error() << "\n";
             return 1;
         }
-        std::cout << "eval result: " << ((eval.res().value()->data() != "0") ? "true" : "false") << "\n";
+        // The filter grammar always yields a numeric 0/1 const here, so read the
+        // number rather than the spelling - see 'isTrue' in FilterEval.cpp.
+        const TinyP::ExprConst& result = *eval.res().value();
+        std::cout << "eval result: " << ((result.number() != 0.0) ? "true" : "false") << "\n";
         return 0;
     }
 

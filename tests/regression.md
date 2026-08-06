@@ -180,6 +180,22 @@ normalized input: ("abc" * (0 - 1))
 eval error: 1:1: string repetition count must be a non-negative integer
 ```
 
+## Unary sign on a string
+
+Unary `+` and `-` desugar to `(0 + x)` and `(0 - x)`, so on a string operand they diverge: `0 + string`
+is concatenation, which is what the README's "banana" example relies on (`"ba"++"aa"` is `"ba" + (+"aa")`),
+while `0 - string` has no meaning and is an error. The asymmetry is deliberate and pinned here so it is not
+"fixed" into a break of the documented example.
+
+```bash
+$ echo "+\"abc\"" | ./tinyp_tool formula
+normalized input: (0 + "abc")
+eval result: str(0abc)
+$ echo "-\"abc\"" | ./tinyp_tool formula
+normalized input: (0 - "abc")
+eval error: 1:1: num(0) - str(abc) - operation not supported
+```
+
 ## Recursion and size limits
 
 Every one of these inputs used to be a SIGSEGV: the grammars are recursive descent, and nothing bounded how
@@ -305,5 +321,16 @@ $ ./tinyp_tool badmode
 Specify "filter", "formula" or "query"
 $ ./tinyp_tool
 Usage: ./tinyp_tool filter|formula|query var=value @var=value ...
+```
+
+A malformed variable argument is rejected rather than ignored. Skipping it used to make a typo
+indistinguishable from a variable that was never passed, with the failure surfacing later as an unrelated
+"variable not defined".
+
+```bash
+$ echo "1" | ./tinyp_tool formula badarg
+expected "name=value" or "@name=value", got "badarg"
+$ echo "1" | ./tinyp_tool formula @=x
+variable name is empty in "@=x"
 ```
 
