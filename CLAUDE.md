@@ -4,7 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Important
 
-Richard does not own this repository — Claude must never commit, push, or create pull requests here. Leave all changes uncommitted in the working tree.
+Richard owns this repository (`github.com:bawtry/tinyp.git`); Claude may branch, commit, and open pull requests
+here. Work goes on a branch and reaches `master` through a PR — Claude does not commit to `master` directly.
+
+An earlier revision of this file stated the opposite, on the premise that Richard did not own the repo. That was
+out of date and Richard corrected it on 2026-08-06.
 
 ## Project
 
@@ -15,8 +19,14 @@ TinyP is a small LALR(1) recursive-descent parser library for math formulas (`-(
 Two build systems cover the same sources, and both are expected to keep working. CMake is the primary one — out-of-source build in `build/`, binaries in `build/out/bin/`:
 
 ```bash
-cmake -S . -B build && cmake --build build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
 ```
+
+Nothing in the CMake files touches `CMAKE_BUILD_TYPE` or the per-config flag variables, so all four stock
+configurations pass straight through — but there is no default, and omitting `-DCMAKE_BUILD_TYPE` builds with
+neither an optimization level nor `NDEBUG`. The build type is deliberately not forced in `CMakeLists.txt`:
+`set(... CACHE STRING "" FORCE)` would override an embedding project's choice and quietly undo a deliberate
+`-DCMAKE_BUILD_TYPE=Debug`.
 
 The `Makefile` is a direct GNU Make build of the same static library and tool, for when configuring CMake is not worth it. It keeps its output away from CMake's: objects and depfiles in `.make/`, binaries in `out/bin/`, library in `out/lib/`.
 
@@ -25,6 +35,20 @@ make -j                 # builds out/lib/libtinyp.a and out/bin/tinyp_tool
 make test               # README and regression transcripts
 make clean              # removes .make/ and out/ only
 ```
+
+`CXXFLAGS` defaults to `-O2` via `?=`, so `make CXXFLAGS='-O0 -g'` replaces it; the `-std=c++23 -MMD -MP` that
+follows is an `override +=` and survives regardless, since the depfiles and the language standard are not the
+caller's to drop.
+
+Warnings are `WARNFLAGS ?= -Wall -Wextra`, deliberately a separate variable rather than part of the `CXXFLAGS`
+default — otherwise overriding the optimization level would silently drop the warnings too. `WARNFLAGS` is
+appended after `$(CXXFLAGS)`, so it wins any conflict with a caller-supplied `-W` flag; suppressing a warning
+means extending the variable (`make WARNFLAGS='-Wall -Wextra -Wno-unused-parameter'`), not passing `-Wno-` via
+`CXXFLAGS`. CMake gets the same two flags from a directory-scoped `add_compile_options` in the top-level
+`CMakeLists.txt`, which reaches `tinyp` and `tinyp_tool` and no further — an embedding project keeps its own
+warning configuration. Both are the GCC/Clang spelling; the project targets Linux and does not attempt MSVC.
+
+Both builds are warning-clean at `-Wall -Wextra` as of this writing. Keep them that way.
 
 Neither build globs. Two plain-text lists are the single source of truth, read by both:
 
