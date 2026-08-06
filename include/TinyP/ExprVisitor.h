@@ -22,6 +22,15 @@ namespace TinyP {
         ExprVisitor() = default;
         virtual ~ExprVisitor() = default;
 
+        // Copying a visitor through this base would slice it.  Declaring the
+        // destructor already suppresses the implicit moves; the implicit copies
+        // are still generated, so they have to be deleted explicitly.  Without
+        // this, whether a given visitor can be sliced depends on whether its
+        // members happen to be move-only - 'ExprEval' is safe only because
+        // 'res_' holds a unique_ptr, which is not a decision anyone made.
+        ExprVisitor(const ExprVisitor&) = delete;
+        ExprVisitor& operator=(const ExprVisitor&) = delete;
+
         virtual void visitExprOp(const ExprOp&) = 0;
         virtual void visitExprConst(const ExprConst&) = 0;
         virtual void visitExprVar(const ExprVar&) = 0;

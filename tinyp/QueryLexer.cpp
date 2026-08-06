@@ -40,23 +40,20 @@ namespace TinyP {
             return Token(Token::Eos, "", lineNumber(), columnNumber());
         }
 
-        Result<Token> token;
-
+        // As in Lexer::getNextToken - return per arm rather than default-construct
+        // a Token and overwrite it.
         switch (ch) {
         case '=':
-        case ':': token = Token(Token::Op, ch, lineNumber(), columnNumber()); break;
-        case '(': token = Token(Token::LeftBr, ch, lineNumber(), columnNumber()); break;
-        case ')': token = Token(Token::RightBr, ch, lineNumber(), columnNumber()); break;
-        case '\"': token = getLiteral(); break;
+        case ':': return Token(Token::Op, ch, lineNumber(), columnNumber());
+        case '(': return Token(Token::LeftBr, ch, lineNumber(), columnNumber());
+        case ')': return Token(Token::RightBr, ch, lineNumber(), columnNumber());
+        case '\"': return getLiteral();
         case '<':
-        case '>': token = getRelationOp(ch); break;
+        case '>': return getRelationOp(ch);
         default:
             putChar(ch);
-            token = getTerm();
-            break;
+            return getTerm();
         }
-
-        return token;
     }
 
     Token QueryLexer::getTerm()

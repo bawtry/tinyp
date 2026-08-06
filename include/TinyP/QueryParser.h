@@ -2,6 +2,7 @@
 #define _TINYP_QUERYPARSER_H_
 
 #include "TinyP/Parser.h"
+#include "TinyP/Lexer.h"
 #include "TinyP/Expr.h"
 
 namespace TinyP {
@@ -44,21 +45,22 @@ namespace TinyP {
         [[nodiscard]] Result<ExprPtr> parse();
 
     private:
-        Result<ExprPtr> orExpr();
-        Result<ExprPtr> andExpr();
-        Result<ExprPtr> proxExpr();
-        Result<ExprPtr> notExpr();
-        Result<ExprPtr> primary();
-        Result<ExprPtr> numericPredicate();
-        Result<ExprPtr> numericTermOrRange();
-        Result<ExprPtr> termOrFieldPredicate();
-        Result<ExprPtr> datePredicate(const Token& field);
-        Result<ExprPtr> namePredicate(const Token& field);
-        Result<ExprConstPtr> dateValue();
-        Result<ExprConstPtr> nameValue();
-        Result<ExprConstPtr> numberValue();
+        // See FormulaParser.h - discarding a production loses its error too.
+        [[nodiscard]] Result<ExprPtr> orExpr();
+        [[nodiscard]] Result<ExprPtr> andExpr();
+        [[nodiscard]] Result<ExprPtr> proxExpr();
+        [[nodiscard]] Result<ExprPtr> notExpr();
+        [[nodiscard]] Result<ExprPtr> primary();
+        [[nodiscard]] Result<ExprPtr> numericPredicate();
+        [[nodiscard]] Result<ExprPtr> numericTermOrRange();
+        [[nodiscard]] Result<ExprPtr> termOrFieldPredicate();
+        [[nodiscard]] Result<ExprPtr> datePredicate(const Token& field);
+        [[nodiscard]] Result<ExprPtr> namePredicate(const Token& field);
+        [[nodiscard]] Result<ExprConstPtr> dateValue();
+        [[nodiscard]] Result<ExprConstPtr> nameValue();
+        [[nodiscard]] Result<ExprConstPtr> numberValue();
 
-        bool startsOperand() const;
+        [[nodiscard]] bool startsOperand() const;
     };
 }
 

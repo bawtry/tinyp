@@ -6,8 +6,8 @@ namespace TinyP {
 
     Result<ExprPtr> FormulaParser::parse()
     {
-        if (auto err = init()) {
-            return std::unexpected(std::move(err));
+        if (auto ok = init(); !ok) {
+            return std::unexpected(std::move(ok.error()));
         }
 
         auto res = plusMinusExpr();
@@ -15,8 +15,8 @@ namespace TinyP {
             return std::unexpected(std::move(res.error()));
         }
 
-        if (auto err = match(Token::Eos)) {
-            return std::unexpected(std::move(err));
+        if (auto ok = match(Token::Eos); !ok) {
+            return std::unexpected(std::move(ok.error()));
         }
 
         return res;
@@ -38,7 +38,7 @@ namespace TinyP {
             if (!rhs) {
                 return std::unexpected(std::move(rhs.error()));
             }
-            lhs = std::make_unique<ExprOp>(std::move(lhs.value()), std::move(op.value().value), std::move(rhs.value()));
+            lhs = std::make_unique<ExprOp>(std::move(*lhs), std::move(op->value), std::move(*rhs));
         }
 
         return lhs;
@@ -60,7 +60,7 @@ namespace TinyP {
             if (!rhs) {
                 return std::unexpected(std::move(rhs.error()));
             }
-            lhs = std::make_unique<ExprOp>(std::move(lhs.value()), std::move(op.value().value), std::move(rhs.value()));
+            lhs = std::make_unique<ExprOp>(std::move(*lhs), std::move(op->value), std::move(*rhs));
         }
 
         return lhs;
@@ -77,8 +77,8 @@ namespace TinyP {
             if (!rhs) {
                 return std::unexpected(std::move(rhs.error()));
             }
-            ExprPtr zero = std::make_unique<ExprConst>("0", 0.0, op.value().lineNumber, op.value().columnNumber);
-            return std::make_unique<ExprOp>(std::move(zero), std::move(op.value().value), std::move(rhs.value()));
+            ExprPtr zero = std::make_unique<ExprConst>("0", 0.0, op->lineNumber, op->columnNumber);
+            return std::make_unique<ExprOp>(std::move(zero), std::move(op->value), std::move(*rhs));
         } else {
             return expr();
         }
@@ -90,13 +90,13 @@ namespace TinyP {
         // 'plusMinusExpr'.  Guarding here bounds nesting depth for the whole
         // formula grammar.
         DepthGuard guard(*this);
-        if (auto err = guard.check()) {
-            return std::unexpected(std::move(err));
+        if (auto ok = guard.check(); !ok) {
+            return std::unexpected(std::move(ok.error()));
         }
 
         if (lookahead().type == Token::LeftBr) {
-            if (auto err = match(lookahead().type)) {
-                return std::unexpected(std::move(err));
+            if (auto ok = match(lookahead().type); !ok) {
+                return std::unexpected(std::move(ok.error()));
             }
 
             auto ret = plusMinusExpr();
@@ -104,8 +104,8 @@ namespace TinyP {
                 return std::unexpected(std::move(ret.error()));
             }
 
-            if (auto err = match(Token::RightBr)) {
-                return std::unexpected(std::move(err));
+            if (auto ok = match(Token::RightBr); !ok) {
+                return std::unexpected(std::move(ok.error()));
             }
 
             return ret;
@@ -116,41 +116,23 @@ namespace TinyP {
 
     Result<ExprPtr> FormulaParser::valueExpr()
     {
-        ExprPtr ret;
         if (lookahead().type == Token::Id) {
-            auto tmp = consume(Token::Id);
-            if (!tmp) {
-                return std::unexpected(std::move(tmp.error()));
+            auto var = varExpr();
+            if (!var) {
+                return std::unexpected(std::move(var.error()));
             }
-            ret = std::make_unique<ExprVar>(std::move(tmp.value().value), tmp.value().lineNumber, tmp.value().columnNumber);
-        } else {
-            auto tmp = constExpr();
-            if (!tmp) {
-                return std::unexpected(std::move(tmp.error()));
-            }
-            ret = std::move(tmp.value());
+            return std::move(*var);
         }
-        return ret;
+
+        auto tmp = constExpr();
+        if (!tmp) {
+            return std::unexpected(std::move(tmp.error()));
+        }
+        return std::move(*tmp);
     }
 
     Result<ExprConstPtr> FormulaParser::constExpr()
     {
-        if (lookahead().type == Token::Literal) {
-            auto tmp = consume(Token::Literal);
-            if (!tmp) {
-                return std::unexpected(std::move(tmp.error()));
-            }
-            return std::make_unique<ExprConst>(ExprConst::String, std::move(tmp.value().value), tmp.value().lineNumber, tmp.value().columnNumber);
-        } else {
-            auto tmp = consume(Token::Number);
-            if (!tmp) {
-                return std::unexpected(std::move(tmp.error()));
-            }
-            auto number = parseNumber(tmp.value().value, tmp.value().lineNumber, tmp.value().columnNumber);
-            if (!number) {
-                return std::unexpected(std::move(number.error()));
-            }
-            return std::make_unique<ExprConst>(std::move(tmp.value().value), number.value(), tmp.value().lineNumber, tmp.value().columnNumber);
-        }
+        return (lookahead().type == Token::Literal) ? literalConst() : numberConst();
     }
 }

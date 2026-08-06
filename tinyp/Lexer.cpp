@@ -46,8 +46,9 @@ namespace TinyP {
             return Token(Token::Eos, "", lineNumber_, columnNumber_);
         }
 
-        Result<Token> token;
-
+        // Returning from each arm rather than assigning into a token declared up
+        // front, which default-constructed a Token (and its string) only to
+        // overwrite it in every path.
         switch (ch) {
         case '=':
         case '+':
@@ -55,12 +56,12 @@ namespace TinyP {
         case '*':
         case '&':
         case '|':
-        case '/': token = Token(Token::Op, ch, lineNumber_, columnNumber_); break;
-        case '(': token = Token(Token::LeftBr, ch, lineNumber_, columnNumber_); break;
-        case ')': token = Token(Token::RightBr, ch, lineNumber_, columnNumber_); break;
-        case '\"': token = getLiteral(); break;
+        case '/': return Token(Token::Op, ch, lineNumber_, columnNumber_);
+        case '(': return Token(Token::LeftBr, ch, lineNumber_, columnNumber_);
+        case ')': return Token(Token::RightBr, ch, lineNumber_, columnNumber_);
+        case '\"': return getLiteral();
         case '<':
-        case '>': token = getRelationOp(ch); break;
+        case '>': return getRelationOp(ch);
         case '0':
         case '1':
         case '2':
@@ -73,15 +74,11 @@ namespace TinyP {
         case '9':
         case '.':
             putChar(ch);
-            token = getNumber();
-            break;
+            return getNumber();
         default:
             putChar(ch);
-            token = getId();
-            break;
+            return getId();
         }
-
-        return token;
     }
 
     Lexer::Run Lexer::getRun(bool (*isEnd)(char))
@@ -125,8 +122,10 @@ namespace TinyP {
         std::string ret;
         // The closing quote is somewhere in the rest of the buffer, so this is an
         // upper bound rather than a guess - but cap it, since a runaway literal
-        // would otherwise reserve the whole remaining input.
-        ret.reserve(std::min<std::size_t>(buffer_.size() - pos_, 256u));
+        // would otherwise reserve the whole remaining input.  The cap only has to
+        // cover typical literals; longer ones just grow normally from here.
+        constexpr std::size_t literalReserveCap = 256;
+        ret.reserve(std::min<std::size_t>(buffer_.size() - pos_, literalReserveCap));
 
         bool wasEscape = false;
 
@@ -205,7 +204,10 @@ namespace TinyP {
             ch = getChar();
         }
 
-        if (seenPoint && ((pos_ - startPos) < 2)) {
+        // A lone "." is not a number: with a point there must be at least one
+        // digit beside it, so the run has to be two characters or more.
+        constexpr std::size_t shortestFractional = 2;
+        if (seenPoint && ((pos_ - startPos) < shortestFractional)) {
             return std::unexpected(Error("bad numeric constant", lineNumber_, columnNumber_));
         } else {
             return Token(Token::Number, buffer_.substr(startPos, pos_ - startPos), lineNumber, columnNumber);
@@ -264,6 +266,15 @@ namespace TinyP {
 
     void Lexer::putChar(char ch)
     {
+        // 'getChar' returns '\0' at end of input *without* advancing 'pos_', so a
+        // putback there has nothing to give back and would wrap 'pos_' to
+        // SIZE_MAX, sending the next read off the buffer.  Every caller in this
+        // file checks 'eof_' first, but 'putChar' is protected and QueryLexer
+        // already calls it, so a subclass could reach this.
+        if (eof_ || (pos_ == 0)) {
+            return;
+        }
+
         switch (ch) {
         case '\r': break;
         case '\n':

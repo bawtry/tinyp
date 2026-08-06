@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <istream>
+#include <ostream>
 #include <string>
 
 namespace TinyP {
@@ -46,6 +47,12 @@ namespace TinyP {
         explicit Lexer(std::istream& is);
         virtual ~Lexer() = default;
 
+        // Deleted rather than left implicit: 'Lexer' is polymorphic, so a copy
+        // through this base would slice a 'QueryLexer' back to default token
+        // rules - and silently duplicate the whole input buffer while doing it.
+        Lexer(const Lexer&) = delete;
+        Lexer& operator=(const Lexer&) = delete;
+
         [[nodiscard]] virtual Result<Token> getNextToken();
 
     protected:
@@ -62,11 +69,11 @@ namespace TinyP {
             return (ch == ' ') || (ch == '\t') || (ch == '\r') || (ch == '\n');
         }
 
-        Result<Token> getLiteral();
-        Token getRelationOp(char ch);
+        [[nodiscard]] Result<Token> getLiteral();
+        [[nodiscard]] Token getRelationOp(char ch);
 
         // Consumes characters until 'isEnd' or end of input.
-        Run getRun(bool (*isEnd)(char));
+        [[nodiscard]] Run getRun(bool (*isEnd)(char));
 
         void skipWhite();
 
@@ -78,8 +85,8 @@ namespace TinyP {
         inline std::uint32_t columnNumber() const { return columnNumber_; }
 
     private:
-        Result<Token> getNumber();
-        Result<Token> getId();
+        [[nodiscard]] Result<Token> getNumber();
+        [[nodiscard]] Result<Token> getId();
 
         std::string buffer_;
         std::size_t pos_ = 0;

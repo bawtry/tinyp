@@ -40,13 +40,13 @@ namespace TinyP {
         if (!res_) {
             return;
         }
-        const auto lhs = std::move(res_.value());
+        const auto lhs = std::move(*res_);
 
         f.rhs()->accept(*this);
         if (!res_) {
             return;
         }
-        const auto rhs = std::move(res_.value());
+        const auto rhs = std::move(*res_);
 
         const auto& op = f.op();
         if (lhs->isNumeric() && rhs->isNumeric()) {
@@ -69,7 +69,7 @@ namespace TinyP {
         } else if (op == "*" && !lhs->isNumeric() && rhs->isNumeric()) {
             auto count = parseRepeatCount(rhs->number(), f.lineNumber(), f.columnNumber());
             if (!count) {
-                res_ = std::unexpected(count.error());
+                res_ = std::unexpected(std::move(count.error()));
                 return;
             }
 
@@ -77,12 +77,12 @@ namespace TinyP {
 
             std::string value;
             if (!text.empty()) {
-                if (count.value() > maxRepeatSize / text.size()) {
+                if (*count > maxRepeatSize / text.size()) {
                     res_ = std::unexpected(Error("string repetition result is too large", f.lineNumber(), f.columnNumber()));
                     return;
                 }
-                value.reserve(text.size() * count.value());
-                for (std::size_t i = 0; i < count.value(); ++i) {
+                value.reserve(text.size() * *count);
+                for (std::size_t i = 0; i < *count; ++i) {
                     value += text;
                 }
             }

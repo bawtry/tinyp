@@ -2,6 +2,18 @@
 #include "TinyP/Error.h"
 #include <compare>
 
+namespace {
+    // Reads the number rather than comparing the spelling against "0".  The
+    // grammar only ever feeds '&' and '|' the results of comparisons, which
+    // carry both forms, so this is equivalent for every reachable input - but it
+    // no longer depends on how a double happens to render: -0.0 formats as "-0",
+    // which a string comparison would read as true.
+    bool isTrue(const TinyP::ExprConst& value)
+    {
+        return value.isNumeric() ? (value.number() != 0.0) : !value.data().empty();
+    }
+}
+
 namespace TinyP {
     FilterEval::FilterEval(Vars vars)
     : ExprEval(std::move(vars)) {}
@@ -12,13 +24,13 @@ namespace TinyP {
         if (!res_) {
             return;
         }
-        const auto lhs = std::move(res_.value());
+        const auto lhs = std::move(*res_);
 
         f.rhs()->accept(*this);
         if (!res_) {
             return;
         }
-        const auto rhs = std::move(res_.value());
+        const auto rhs = std::move(*res_);
 
         const auto& op = f.op();
         bool result = false;
@@ -43,9 +55,9 @@ namespace TinyP {
                 result = cmp != 0;
             }
         } else if (op == "&") {
-            result = lhs->data() != "0" && rhs->data() != "0";
+            result = isTrue(*lhs) && isTrue(*rhs);
         } else if (op == "|") {
-            result = lhs->data() != "0" || rhs->data() != "0";
+            result = isTrue(*lhs) || isTrue(*rhs);
         } else {
             res_ = std::unexpected(Error("operator \"" + op + "\" not supported", f.lineNumber(), f.columnNumber()));
             return;

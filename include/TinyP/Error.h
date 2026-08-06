@@ -4,6 +4,7 @@
 #include <string>
 #include <ostream>
 #include <charconv>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string_view>
@@ -55,9 +56,23 @@ namespace TinyP {
     // Shortest string that parses back (via 'parseNumber') to exactly 'value'.
     [[nodiscard]] inline std::string formatNumber(double value)
     {
-        char buf[32];
-        const auto [end, error] = std::to_chars(buf, buf + sizeof(buf), value);
-        return std::string(buf, end);
+        // Enough for the shortest round-trip form of any double: the longest is
+        // "-1.7976931348623157e+308", 24 characters.  So the overflow branch
+        // below is unreachable today - but the result is checked rather than
+        // discarded, because a structured binding left unexamined is invisible
+        // to -Wunused-variable, and 'parseNumber' above checks its own
+        // 'from_chars' result.  Growing beats returning something wrong.
+        constexpr std::size_t shortestRoundTripSize = 32;
+
+        char buf[shortestRoundTripSize];
+        if (const auto [end, error] = std::to_chars(buf, buf + sizeof(buf), value); error == std::errc{}) {
+            return std::string(buf, end);
+        }
+
+        std::string large(shortestRoundTripSize * 4, '\0');
+        const auto [end, error] = std::to_chars(large.data(), large.data() + large.size(), value);
+        large.resize((error == std::errc{}) ? static_cast<std::size_t>(end - large.data()) : 0);
+        return large;
     }
 }
 
