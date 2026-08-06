@@ -86,6 +86,14 @@ namespace TinyP {
 
     Result<ExprPtr> FormulaParser::expr()
     {
+        // The only production that re-enters the grammar: '(' sends us back to
+        // 'plusMinusExpr'.  Guarding here bounds nesting depth for the whole
+        // formula grammar.
+        DepthGuard guard(*this);
+        if (auto err = guard.check()) {
+            return std::unexpected(std::move(err));
+        }
+
         if (lookahead().type == Token::LeftBr) {
             if (auto err = match(lookahead().type)) {
                 return std::unexpected(std::move(err));

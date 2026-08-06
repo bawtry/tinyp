@@ -242,6 +242,12 @@ namespace TinyP {
 
     Result<ExprPtr> QueryParser::notExpr()
     {
+        // 'NOT NOT NOT ...' recurses one level per keyword.
+        DepthGuard guard(*this);
+        if (auto err = guard.check()) {
+            return std::unexpected(std::move(err));
+        }
+
         if (isKeyword(lookahead(), "not")) {
             auto tok = consume(Token::Id);
             if (!tok) {
@@ -258,6 +264,12 @@ namespace TinyP {
 
     Result<ExprPtr> QueryParser::primary()
     {
+        // '(' sends us back to 'orExpr'.
+        DepthGuard guard(*this);
+        if (auto err = guard.check()) {
+            return std::unexpected(std::move(err));
+        }
+
         switch (lookahead().type) {
         case Token::LeftBr: {
             if (auto err = match(Token::LeftBr)) {

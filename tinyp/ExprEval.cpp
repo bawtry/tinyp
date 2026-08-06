@@ -25,15 +25,12 @@ namespace TinyP {
         auto it = vars_.find(f.name());
         if (it == vars_.end()) {
             res_ = std::unexpected(Error("variable \"" + f.name() + "\" not defined", f.lineNumber(), f.columnNumber()));
-        } else if (it->second.second) {
-            auto number = parseNumber(it->second.first, f.lineNumber(), f.columnNumber());
-            if (!number) {
-                res_ = std::unexpected(number.error());
-            } else {
-                res_ = std::make_unique<ExprConst>(it->second.first, number.value(), f.lineNumber(), f.columnNumber());
-            }
+        } else if (it->second.isNumeric) {
+            // 'number' was parsed when the variable was bound, so no 'parseNumber'
+            // here - this runs once per occurrence per evaluation.
+            res_ = std::make_unique<ExprConst>(it->second.text, it->second.number, f.lineNumber(), f.columnNumber());
         } else {
-            res_ = std::make_unique<ExprConst>(ExprConst::String, it->second.first, f.lineNumber(), f.columnNumber());
+            res_ = std::make_unique<ExprConst>(ExprConst::String, it->second.text, f.lineNumber(), f.columnNumber());
         }
     }
 }
