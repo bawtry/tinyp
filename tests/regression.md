@@ -180,6 +180,43 @@ normalized input: ("abc" * (0 - 1))
 eval error: 1:1: string repetition count must be a non-negative integer
 ```
 
+## Recursion and size limits
+
+Every one of these inputs used to be a SIGSEGV: the grammars are recursive descent, and nothing bounded how
+deep the recursion or the resulting tree could get. Two independent limits now apply, because neither bounds
+the other — nesting drives parser recursion, while a long flat chain leaves recursion shallow but builds a
+tree one level deep per term, later walked recursively by the evaluator, the printer, and the `unique_ptr`
+destructor chain.
+
+The exact boundaries are pinned here deliberately: these are the numbers an embedder raising the limits with
+`setMaxDepth` / `setMaxTokens` is trading against.
+
+Nesting is measured in grammar recursion levels, so `n` parentheses reach `n + 1` levels — 499 is the deepest
+that parses:
+
+```bash
+$ python3 -c "print('('*499 + '1' + ')'*499)" | ./tinyp_tool formula
+normalized input: 1
+eval result: num(1)
+$ python3 -c "print('('*500 + '1' + ')'*500)" | ./tinyp_tool formula
+parse error: 1:501: expression nested too deeply (more than 500 levels)
+$ python3 -c "print('NOT '*501 + 'a')" | ./tinyp_tool query
+parse error: 1:2001: expression nested too deeply (more than 500 levels)
+```
+
+A flat chain is bounded by token count instead. `Eos` is never charged, so an expression that fits the budget
+exactly is not rejected at the last step:
+
+The accepted case prints a fully-parenthesized normalized form thousands of characters wide, so only its last
+line is compared:
+
+```bash
+$ python3 -c "print('+'.join(['1']*4999))" | ./tinyp_tool formula | tail -1
+eval result: num(4999)
+$ python3 -c "print('+'.join(['1']*5001))" | ./tinyp_tool formula
+parse error: 1:10001: expression too large (more than 10000 tokens)
+```
+
 ## Filter comparison semantics
 
 Mixed operand types and NaN are both unordered, so only `<>` holds. Strings compare lexically.

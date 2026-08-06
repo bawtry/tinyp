@@ -65,7 +65,7 @@ namespace TinyP {
                 res_ = std::unexpected(Error("operator \"" + op + "\" not supported", f.lineNumber(), f.columnNumber()));
                 return;
             }
-            res_ = std::make_unique<ExprConst>(formatNumber(value), value, f.lineNumber(), f.columnNumber());
+            res_ = std::make_unique<ExprConst>(ExprConst::Computed, value, f.lineNumber(), f.columnNumber());
         } else if (op == "*" && !lhs->isNumeric() && rhs->isNumeric()) {
             auto count = parseRepeatCount(rhs->number(), f.lineNumber(), f.columnNumber());
             if (!count) {

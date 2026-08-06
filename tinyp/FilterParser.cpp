@@ -66,6 +66,12 @@ namespace TinyP {
 
     Result<ExprOpPtr> FilterParser::expr()
     {
+        // As in FormulaParser::expr - '(' is the only way back into 'orExpr'.
+        DepthGuard guard(*this);
+        if (auto err = guard.check()) {
+            return std::unexpected(std::move(err));
+        }
+
         if (lookahead().type == Token::LeftBr) {
             if (auto err = match(lookahead().type)) {
                 return std::unexpected(std::move(err));

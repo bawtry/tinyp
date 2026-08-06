@@ -2,6 +2,7 @@
 #define _TINYP_EXPR_H_
 
 #include "TinyP/ExprVisitor.h"
+#include "TinyP/Error.h"
 #include <concepts>
 #include <cstdint>
 #include <memory>
@@ -36,27 +37,53 @@ namespace TinyP {
         struct StringTag {};
         static constexpr StringTag String{};
 
+        // Tag selecting a numeric constant with no spelling of its own - see the
+        // constructor below.
+        struct ComputedTag {};
+        static constexpr ComputedTag Computed{};
+
         // Numeric constant; 'data' keeps the original spelling (e.g. ".5"), 'number' its parsed value.
         // 'number' is constrained to floating point so that an integral argument is a
         // compile error rather than a line number silently read as a value (or vice versa).
         template <std::floating_point T>
         ExprConst(std::string data, T number, std::uint32_t lineNumber = 0, std::uint32_t columnNumber = 0)
-        : Expr(lineNumber, columnNumber), data_(std::move(data)), number_(number), isNumeric_(true) {}
+        : Expr(lineNumber, columnNumber), data_(std::move(data)), number_(number), isNumeric_(true), hasData_(true) {}
+
+        // Numeric constant whose spelling is whatever 'formatNumber' makes of it,
+        // rendered on the first 'data()' call and not before.  Evaluation produces
+        // one of these per intermediate result, and almost none of them are ever
+        // printed - only the final one is - so formatting eagerly is wasted work.
+        //
+        // Not thread safe: two threads calling 'data()' on the same unmaterialised
+        // node race.  Nothing in TinyP shares nodes across threads.
+        template <std::floating_point T>
+        ExprConst(ComputedTag, T number, std::uint32_t lineNumber = 0, std::uint32_t columnNumber = 0)
+        : Expr(lineNumber, columnNumber), number_(number), isNumeric_(true), hasData_(false) {}
 
         // String constant.
         ExprConst(StringTag, std::string data, std::uint32_t lineNumber = 0, std::uint32_t columnNumber = 0)
-        : Expr(lineNumber, columnNumber), data_(std::move(data)), number_(0.0), isNumeric_(false) {}
+        : Expr(lineNumber, columnNumber), data_(std::move(data)), number_(0.0), isNumeric_(false), hasData_(true) {}
 
-        inline const std::string& data() const { return data_; }
+        inline const std::string& data() const
+        {
+            if (!hasData_) {
+                data_ = formatNumber(number_);
+                hasData_ = true;
+            }
+            return data_;
+        }
+
         inline double number() const { return number_; }
         inline bool isNumeric() const { return isNumeric_; }
 
         inline void accept(ExprVisitor& visitor) const override { visitor.visitExprConst(*this); };
 
     private:
-        const std::string data_;
+        // 'mutable' for the lazy fill above; logically the value never changes.
+        mutable std::string data_;
         const double number_;
         const bool isNumeric_;
+        mutable bool hasData_;
     };
 
     class ExprVar : public Expr

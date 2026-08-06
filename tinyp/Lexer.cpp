@@ -1,4 +1,6 @@
 #include "TinyP/Lexer.h"
+#include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <utility>
 
@@ -121,6 +123,10 @@ namespace TinyP {
     Result<Token> Lexer::getLiteral()
     {
         std::string ret;
+        // The closing quote is somewhere in the rest of the buffer, so this is an
+        // upper bound rather than a guess - but cap it, since a runaway literal
+        // would otherwise reserve the whole remaining input.
+        ret.reserve(std::min<std::size_t>(buffer_.size() - pos_, 256u));
 
         bool wasEscape = false;
 

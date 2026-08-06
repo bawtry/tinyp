@@ -39,9 +39,11 @@ namespace {
                         std::cerr << "invalid numeric value for \"" << name << "\": " << number.error().msg() << "\n";
                         return std::nullopt;
                     }
-                    vars[std::move(name)] = {TinyP::formatNumber(number.value()), true};
+                    // 'text' stays the normalized spelling rather than the raw
+                    // argument, so "v=1.50" still reports num(1.5) as before.
+                    vars[std::move(name)] = {TinyP::formatNumber(number.value()), number.value(), true};
                 } else {
-                    vars[std::move(name)] = {std::move(val), false};
+                    vars[std::move(name)] = {std::move(val), 0.0, false};
                 }
             }
         }
@@ -49,7 +51,7 @@ namespace {
         if (!vars.empty()) {
             std::cout << "vars:\n";
             for (const auto& kv : vars) {
-                std::cout << kv.first << "=" << (kv.second.second ? "num(" : "str(") << kv.second.first << ")\n";
+                std::cout << kv.first << "=" << (kv.second.isNumeric ? "num(" : "str(") << kv.second.text << ")\n";
             }
         }
 
@@ -112,6 +114,12 @@ namespace {
 
 int main(int argc, char* argv[])
 {
+    // The lexer slurps stdin through istreambuf_iterator.  While cin is tied to C
+    // stdio, libstdc++ routes that through getc/ungetc one character at a time,
+    // and every '<<' on the way out goes through the same layer.  Nothing here
+    // mixes std::cout with printf, so the tie buys nothing.
+    std::ios::sync_with_stdio(false);
+
     if (argc < 2) {
         std::cerr << "Usage: " << argv[0] << " filter|formula|query var=value @var=value ...\n";
         return 1;

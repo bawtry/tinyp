@@ -10,11 +10,26 @@ namespace TinyP {
     class ExprEval : public ExprVisitor
     {
     public:
-        using Vars = std::unordered_map<std::string, std::pair<std::string, bool>>; // (name, [value, isNumeric])
+        // A bound variable.  'number' is parsed once here rather than on every
+        // occurrence during evaluation, which is what the previous string-only
+        // representation forced.  It is meaningful only when 'isNumeric'.
+        struct Var
+        {
+            std::string text;
+            double number = 0.0;
+            bool isNumeric = false;
+        };
+
+        using Vars = std::unordered_map<std::string, Var>;
 
         explicit ExprEval(Vars vars);
 
         inline const Result<ExprConstPtr>& res() const { return res_; }
+
+        // Re-binding without rebuilding the evaluator: parse a tree once, then
+        // evaluate it against many sets of variables.
+        inline const Vars& vars() const { return vars_; }
+        inline void setVars(Vars vars) { vars_ = std::move(vars); }
 
         void visitExprConst(const ExprConst& f) override;
         void visitExprVar(const ExprVar& f) override;
@@ -24,7 +39,7 @@ namespace TinyP {
         Result<ExprConstPtr> res_;
 
     private:
-        const Vars vars_;
+        Vars vars_;
     };
 }
 
