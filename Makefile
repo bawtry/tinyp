@@ -36,9 +36,21 @@ RUNTIME_FILES := $(strip $(file < $(RUNTIME_FILES_LIST)))
 RUNTIME_OUTPUTS := $(RUNTIME_FILES:%=$(BIN_DIR)/%)
 
 # Match CMake's strict C++23 configuration while preserving caller-provided
-# warning, optimization, linker, and library flags.
+# optimization, linker, and library flags.  The optimization level is a plain
+# '?=' default rather than an override: 'make CXXFLAGS=-O0 -g' replaces it
+# outright, which is the point.  Without it an unqualified 'make' produces an
+# unoptimized build, matching neither CMake's Release nor anyone's expectation of
+# a default build.
+CXXFLAGS ?= -O2
+
+# Warnings live in their own variable rather than in the CXXFLAGS default, so
+# that overriding the optimization level does not silently drop them.  They are
+# appended after $(CXXFLAGS) and so win any conflict with it; to suppress one,
+# extend this variable instead: make WARNFLAGS='-Wall -Wextra -Wno-unused-parameter'.
+WARNFLAGS ?= -Wall -Wextra
+
 override CPPFLAGS += -I$(INCLUDE_DIR)
-override CXXFLAGS += -std=c++23 -MMD -MP
+override CXXFLAGS += -std=c++23 -MMD -MP $(WARNFLAGS)
 
 .PHONY: all tinyp tinyp_tool test clean help
 

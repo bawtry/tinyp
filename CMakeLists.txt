@@ -15,6 +15,13 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${TINYP_OUT_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${TINYP_OUT_DIR}/bin)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${TINYP_OUT_DIR}/lib)
 
+# Directory-scoped, matching the include_directories() above: this reaches the
+# two subdirectories added below and nothing else, so an embedding project keeps
+# its own warning configuration for its own targets.  Kept out of CMAKE_CXX_FLAGS
+# so that a caller-supplied -D flag still composes with it rather than replacing
+# it.  GCC/Clang spelling only - this project targets Linux.
+add_compile_options(-Wall -Wextra)
+
 add_subdirectory(tinyp)
 add_subdirectory(tinyp_tool)
 

@@ -47,14 +47,23 @@ One can come up with more `TinyP::ExprVisitor` implementations that can do more 
 -------------------
 
 ```bash
-cmake -S . -B build && cmake --build build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
 ```
+
+CMake has no default build type, so omitting `-DCMAKE_BUILD_TYPE` gives you an unoptimized build with no
+`NDEBUG`. Pass `Debug`, `RelWithDebInfo`, or `MinSizeRel` instead as needed.
 
 or, to build the same static library and command-line tool directly with GNU Make:
 
 ```bash
 make -j
 ```
+
+which defaults to `-O2`; override it wholesale with `make CXXFLAGS='-O0 -g'`.
+
+Both builds compile with `-Wall -Wextra` and are clean at those settings. The Makefile keeps them in their own
+`WARNFLAGS` variable so that overriding `CXXFLAGS` does not drop them — to relax one, extend the variable
+(`make WARNFLAGS='-Wall -Wextra -Wno-unused-parameter'`).
 
 every example below is checked against the real output, so if you change the code you can tell straight away
 whether the docs still hold:
