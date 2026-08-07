@@ -84,12 +84,15 @@ test: all
 clean:
 	$(RM) -r $(BUILD_DIR) $(OUT_DIR)
 
+# One target per pair of arguments; printf reuses the format until they run out,
+# so the column stays aligned when a target is added without anyone counting
+# spaces.  Widen the field if a target name ever outgrows it.
 help:
-	@printf '%s\n' \
-	  'make [all]     Build libtinyp.a and tinyp_tool.' \
-	  'make tinyp     Build out/lib/libtinyp.a.' \
-	  'make tinyp_tool Build out/bin/tinyp_tool and sample input files.' \
-	  'make test      Run README and regression transcript checks.' \
-	  'make clean     Remove Makefile build outputs.'
+	@printf '%-15s %s\n' \
+	  'make [all]' 'Build libtinyp.a and tinyp_tool.' \
+	  'make tinyp' 'Build out/lib/libtinyp.a.' \
+	  'make tinyp_tool' 'Build out/bin/tinyp_tool and sample input files.' \
+	  'make test' 'Run README and regression transcript checks.' \
+	  'make clean' 'Remove Makefile build outputs.'
 
 -include $(DEPENDENCIES)
