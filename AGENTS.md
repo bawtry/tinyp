@@ -2,6 +2,8 @@
 
 This file provides guidance to coding agents when working with code in this repository.
 
+Ask only when missing information would materially change the result.
+
 ## Important
 
 Richard owns this repository (`github.com:bawtry/tinyp.git`); agents may branch, commit, and open pull requests
